@@ -20,6 +20,9 @@ importers:
       remotion:
         specifier: 4.0.547
         version: 4.0.547(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      verovio:
+        specifier: ^6.4.1
+        version: 6.4.1
     devDependencies:
       '@remotion/eslint-config-flat':
         specifier: 4.0.547
@@ -1673,6 +1676,10 @@ packages:
 
   util-deprecate@1.0.2:
     resolution: {integrity: sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==}
+
+  verovio@6.4.1:
+    resolution: {integrity: sha512-+5exuA63AC0FHFo0L/4BlcF6EpEOWIp81pwz/afMupxss/tsrdVLxX8Pqh9QFzUOXcB4mP9Box4xc+hrkKN+LA==}
+    engines: {node: '>= 14.18.0'}
 
   watchpack@2.6.4:
     resolution: {integrity: sha512-5H3Tce2GfzWbcr9VnSqyak2whFaONw4BdmI5BDnMXold4qSlCFd64XaMQESRh2vkDKmdUkv6rUo17UvZ9f9nXw==}
@@ -3443,6 +3450,8 @@ snapshots:
       punycode: 2.3.1
 
   util-deprecate@1.0.2: {}
+
+  verovio@6.4.1: {}
 
   watchpack@2.6.4:
     dependencies:

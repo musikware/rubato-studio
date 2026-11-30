@@ -1,4 +1,5 @@
 import {getVerovioToolkit} from './verovio';
+import {extractNoteEvents} from './extractNoteEvents';
 
 function prepareXml(xml) {
   const doc = new globalThis.DOMParser().parseFromString(xml, 'application/xml');
@@ -55,6 +56,8 @@ export async function renderMusicXml(xml) {
   if (typeof xml !== 'string' || !xml.trim()) throw new Error('The MusicXML file is empty.');
   toolkit.setOptions({pageWidth: 2600, pageHeight: 3600, scale: 55, breaks: 'auto', svgContentBoundingBoxes: true});
   if (!toolkit.loadData(prepareXml(xml))) throw new Error('Verovio could not parse this MusicXML file.');
+  const noteEvents = extractNoteEvents(toolkit);
+  if (noteEvents.length === 0) throw new Error('Verovio did not find any playable pitched notes.');
   const pages = [];
   const measures = [];
   const pageBounds = [];
@@ -66,5 +69,5 @@ export async function renderMusicXml(xml) {
     measures.push(...geometry.layouts);
     pageBounds.push(geometry.pageBounds);
   }
-  return {pages, measures, pageBounds};
+  return {pages, measures, pageBounds, noteEvents};
 }

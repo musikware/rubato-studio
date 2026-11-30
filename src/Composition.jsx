@@ -1,6 +1,6 @@
-import {AbsoluteFill} from 'remotion';
-import {MusicSheet} from './components/MusicSheet';
-import './styles/music-sheet.css';
+import { AbsoluteFill } from "remotion";
+import { MusicSheet } from "./components/MusicSheet";
+import "./styles/music-sheet.css";
 
 export const MusicSheetDemo = () => {
   return (

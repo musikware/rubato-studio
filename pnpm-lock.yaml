@@ -23,6 +23,9 @@ importers:
       remotion:
         specifier: 4.0.547
         version: 4.0.547(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      smplr:
+        specifier: ^1.2.1
+        version: 1.2.1
       verovio:
         specifier: ^6.4.1
         version: 6.4.1
@@ -1540,6 +1543,10 @@ packages:
 
   sisteransi@1.0.5:
     resolution: {integrity: sha512-bLGGlR1QxBcynn2d5YmDX4MGjlZvy2MRBDRNHLJ8VI6l6+9FUiyTFNJ0IveOSP0bcXgVDPRcfGqA0pjaqUpfVg==}
+
+  smplr@1.2.1:
+    resolution: {integrity: sha512-PCwi2/hHo65Ar5RBWwxhWK6FzExO/xquiyYwD1WAnPbG/fjluKIMYN5gqsjKTEJ3vOGm40fLVycNxkHn5+OM5w==}
+    engines: {node: '>=14.0.0'}
 
   snake-case@3.0.4:
     resolution: {integrity: sha512-LAOh4z89bGQvl9pFfNF8V146i7o7/CqFPbqzYgP+yYzDIDeS9HaNFtXABamRW+AQzEVODcvE79ljJ+8a9YSdMg==}
@@ -3358,6 +3365,8 @@ snapshots:
   signal-exit@3.0.7: {}
 
   sisteransi@1.0.5: {}
+
+  smplr@1.2.1: {}
 
   snake-case@3.0.4:
     dependencies:

@@ -5,9 +5,7 @@
   --score-muted: #56616d;
   --score-cursor: #e34b52;
   --score-cursor-glow: rgba(227, 75, 82, 0.55);
-  --score-frame-padding: 24px 72px 54px;
-  --score-card-width: 94%;
-  --score-card-height: 76%;
+  --score-frame-padding: 1.5%;
   --score-card-shadow: 0 14px 40px rgba(26, 38, 52, 0.16);
   --score-cursor-width: 3px;
   --score-cursor-height: 90px;
@@ -26,15 +24,15 @@
   display: flex;
   width: 100%;
   height: 100%;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   overflow: hidden;
 }
 
 .music-sheet-card {
   position: relative;
-  width: var(--score-card-width);
-  height: var(--score-card-height);
+  width: 100%;
+  height: var(--score-window-height);
   overflow: hidden;
   background: var(--score-paper);
   box-shadow: var(--score-card-shadow);
@@ -42,18 +40,20 @@
 
 .score-viewport {
   position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  height: 640px;
+  inset: 0;
   overflow: hidden;
+  background: var(--score-paper);
+}
+
+.score-page {
+  background: var(--score-paper);
 }
 
 .score-page {
   position: absolute;
   top: var(--page-offset-y);
-  left: 0;
-  width: 100%;
+  left: var(--page-offset-x);
+  width: var(--page-width);
   height: var(--page-height);
 }
 
@@ -63,7 +63,8 @@
   left: 0;
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
+  object-fit: contain;
 }
 
 .playback-cursor {
@@ -72,7 +73,7 @@
   top: var(--cursor-y);
   left: var(--cursor-x);
   width: var(--score-cursor-width);
-  height: var(--score-cursor-height);
+  height: var(--cursor-height);
   background: var(--score-cursor);
   box-shadow: 0 0 8px var(--score-cursor-glow);
   pointer-events: none;
@@ -97,4 +98,65 @@
     28px Arial,
     sans-serif;
   box-shadow: var(--score-card-shadow);
+}
+
+.text-overlay-layer {
+  position: absolute;
+  z-index: 3;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.3);
+}
+
+.position-top-left {
+  top: 5%;
+  left: 5%;
+  text-align: left;
+}
+.position-top-center {
+  top: 5%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.position-top-right {
+  top: 5%;
+  right: 5%;
+  text-align: right;
+}
+.position-middle-left {
+  top: 50%;
+  left: 5%;
+  transform: translateY(-50%);
+  text-align: left;
+}
+.position-middle-center {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+.position-middle-right {
+  top: 50%;
+  right: 5%;
+  transform: translateY(-50%);
+  text-align: right;
+}
+.position-bottom-left {
+  bottom: 5%;
+  left: 5%;
+  text-align: left;
+}
+.position-bottom-center {
+  bottom: 5%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.position-bottom-right {
+  right: 5%;
+  bottom: 5%;
+  text-align: right;
 }

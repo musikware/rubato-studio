@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Player } from "@remotion/player";
 import { MusicSheetDemo } from "./Composition";
+import { EditorToolbar } from "./components/editor/EditorToolbar";
+import { PropertiesSidebar } from "./components/editor/PropertiesSidebar";
+import { ScorePreviewPage } from "./components/editor/ScorePreviewPage";
+import { ScoreSidebar } from "./components/editor/ScoreSidebar";
+import { TimelineDock } from "./components/editor/TimelineDock";
+import { UploadArea } from "./components/editor/UploadArea";
+import { CANVAS_PRESETS } from "./components/editor/constants";
 import { loadMusicXml } from "./musicxml/loadMusicXml";
 import {
   FRAMES_PER_SECOND,
@@ -15,15 +22,16 @@ import "./styles/editor.css";
 const FPS = FRAMES_PER_SECOND;
 const ACCEPTED_FILES = ".musicxml,.xml,.mxl";
 const SCORE_HANDOFF_ENDPOINT = "http://127.0.0.1:4312/current-score";
-
 const formatDuration = (seconds) => {
   const minutes = Math.floor(seconds / 60);
   const remainder = Math.floor(seconds % 60);
   return `${minutes}:${String(remainder).padStart(2, "0")}`;
 };
+const formatTime = (frame) => formatDuration(frame / FPS);
 
 const Editor = () => {
   const inputRef = useRef(null);
+  const playerRef = useRef(null);
   const viewRef = useRef("upload");
   const [view, setView] = useState("upload");
   const [scoreData, setScoreData] = useState(null);
@@ -33,6 +41,13 @@ const Editor = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [playerVersion, setPlayerVersion] = useState(0);
   const [audioTools, setAudioTools] = useState(null);
+  const [canvas, setCanvas] = useState(CANVAS_PRESETS[0]);
+  const [scoreScale, setScoreScale] = useState(1.05);
+  const [showProperties, setShowProperties] = useState(true);
+  const [backgroundColor, setBackgroundColor] = useState("#FAF8F2");
+  const [textLayers, setTextLayers] = useState([]);
+  const [currentFrame, setCurrentFrame] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
   viewRef.current = view;
 
   useEffect(() => {
@@ -47,6 +62,47 @@ const Editor = () => {
   }, [scoreData]);
 
   const onAudioTools = useCallback((tools) => setAudioTools(tools), []);
+
+  useEffect(() => {
+    if (!scoreData) return;
+    const timeout = window.setTimeout(async () => {
+      try {
+        const response = await fetch(SCORE_HANDOFF_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...scoreData,
+            canvas,
+            scoreScale,
+            backgroundColor,
+            textLayers,
+          }),
+        });
+        if (!response.ok) throw new Error(await response.text());
+      } catch (saveError) {
+        setError(
+          `Preview updated. Could not save the score for rendering: ${saveError instanceof Error ? saveError.message : "local score service unavailable"}`,
+        );
+      }
+    }, 300);
+    return () => window.clearTimeout(timeout);
+  }, [scoreData, canvas, scoreScale, backgroundColor, textLayers]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    const onFrameUpdate = (event) => setCurrentFrame(event.detail.frame);
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
+    player.addEventListener("frameupdate", onFrameUpdate);
+    player.addEventListener("play", onPlay);
+    player.addEventListener("pause", onPause);
+    return () => {
+      player.removeEventListener("frameupdate", onFrameUpdate);
+      player.removeEventListener("play", onPlay);
+      player.removeEventListener("pause", onPause);
+    };
+  }, [playerVersion, view]);
 
   const importFile = async (file) => {
     if (!file) return;
@@ -79,27 +135,15 @@ const Editor = () => {
         composer,
         measureCount: timeline.length,
         durationSeconds,
+        durationLabel: formatDuration(durationSeconds),
         pageCount: engraving.pages.length,
         durationInFrames: getTimelineDurationInFrames(timeline, FPS),
       });
       setPlayerVersion((version) => version + 1);
-      const nextView = viewRef.current === "workspace" ? "workspace" : "preview";
+      const nextView =
+        viewRef.current === "workspace" ? "workspace" : "preview";
       setView(nextView);
       window.history.pushState({ view: nextView }, "", `#${nextView}`);
-
-      try {
-        const handoff = await fetch(SCORE_HANDOFF_ENDPOINT, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        });
-        if (!handoff.ok)
-          throw new Error((await handoff.text()) || handoff.statusText);
-      } catch (saveError) {
-        setError(
-          `Preview updated. Could not save the score for rendering: ${saveError instanceof Error ? saveError.message : "local score service unavailable"}`,
-        );
-      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to render this score.");
     } finally {
@@ -107,14 +151,13 @@ const Editor = () => {
     }
   };
 
-  const chooseFile = () => inputRef.current?.click();
   const navigateTo = (nextView) => {
     setError("");
     setView(nextView);
     window.history.pushState({ view: nextView }, "", `#${nextView}`);
   };
-
-  const scoreFileInput = (
+  const chooseFile = () => inputRef.current?.click();
+  const fileInput = (
     <input
       ref={inputRef}
       className="visually-hidden"
@@ -130,202 +173,66 @@ const Editor = () => {
 
   if (view === "upload") {
     return (
-      <main className="upload-page">
-        <div className="upload-card">
-          <div className="sidebar-brand">
-            Rubato <span>STUDIO</span>
-          </div>
-          <div className="preview-eyebrow">SCORE IMPORT</div>
-          <h1>Upload a MusicXML score</h1>
-          <p className="upload-description">
-            Choose a score to preview it, then open it in the Player workspace.
-          </p>
-          {scoreFileInput}
-          <div
-            className={`upload-dropzone${isDragging ? " is-dragging" : ""}`}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget))
-                setIsDragging(false);
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              setIsDragging(false);
-              importFile(event.dataTransfer.files?.[0]);
-            }}
-          >
-            <div className="score-file-icon" aria-hidden="true">♫</div>
-            <div className="upload-instruction">
-              {isLoading ? "Processing score…" : "Drop your score file here"}
-            </div>
-            <div className="score-file-subtitle">.musicxml · .xml · .mxl</div>
-            <button
-              type="button"
-              className="import-score-button"
-              onClick={chooseFile}
-              disabled={isLoading}
-            >
-              {isLoading ? "Please wait…" : "Choose MusicXML file"}
-            </button>
-          </div>
-          {error && <div className="sidebar-error" role="alert">{error}</div>}
-        </div>
-      </main>
+      <UploadArea
+        fileInput={fileInput}
+        isDragging={isDragging}
+        isLoading={isLoading}
+        error={error}
+        onChoose={chooseFile}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setIsDragging(false);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setIsDragging(false);
+          importFile(event.dataTransfer.files?.[0]);
+        }}
+      />
     );
   }
 
   if (view === "preview" && scoreInfo && scoreData) {
     return (
-      <main className="score-preview-page">
-        <header className="score-preview-topbar">
-          <div className="sidebar-brand">Rubato <span>STUDIO</span></div>
-          <button
-            type="button"
-            className="editor-launch-button"
-            onClick={() => navigateTo("workspace")}
-          >
-            Open Player workspace <span aria-hidden="true">→</span>
-          </button>
-        </header>
-        <section className="score-preview-content">
-          <div className="preview-eyebrow">SCORE PREVIEW</div>
-          <h1>{scoreInfo.title}</h1>
-          {scoreInfo.composer && <p className="score-composer">{scoreInfo.composer}</p>}
-          <dl className="score-preview-facts">
-            <div><dt>File</dt><dd>{scoreInfo.fileName}</dd></div>
-            <div><dt>Measures</dt><dd>{scoreInfo.measureCount}</dd></div>
-            <div><dt>Duration</dt><dd>{formatDuration(scoreInfo.durationSeconds)}</dd></div>
-            <div><dt>Pages</dt><dd>{scoreInfo.pageCount}</dd></div>
-          </dl>
-          <div
-            className="score-page-image"
-            role="img"
-            aria-label={`First page of ${scoreInfo.title}`}
-            dangerouslySetInnerHTML={{ __html: scoreData.pages[0] }}
-          />
-          {scoreFileInput}
-          <button
-            className="preview-replace-button"
-            type="button"
-            onClick={chooseFile}
-            disabled={isLoading}
-          >
-            {isLoading ? "Processing score…" : "Upload another score"}
-          </button>
-          {error && <div className="workspace-error" role="alert">{error}</div>}
-        </section>
-      </main>
+      <ScorePreviewPage
+        scoreInfo={scoreInfo}
+        scoreData={scoreData}
+        fileInput={fileInput}
+        error={error}
+        isLoading={isLoading}
+        onChoose={chooseFile}
+        onOpenWorkspace={() => navigateTo("workspace")}
+      />
     );
   }
 
-  return (
-    <div className="editor-shell">
-      <aside className="project-sidebar">
-        <div className="sidebar-brand">
-          Rubato <span>STUDIO</span>
-        </div>
-        <div className="sidebar-heading">Remotion Workspace</div>
-        <section className="asset-section">
-          <div className="section-title-row">
-            <h1>Score</h1>
-            <span className="asset-kind">MUSICXML</span>
-          </div>
-          <div className="score-asset-card">
-            <div className="score-file-icon" aria-hidden="true">
-              ♫
-            </div>
-            <div className="score-file-name" title={scoreInfo?.fileName}>
-              {scoreInfo?.fileName || "No score uploaded"}
-            </div>
-            {scoreInfo && (
-              <dl className="score-metadata">
-                <div>
-                  <dt>Measures</dt>
-                  <dd>{scoreInfo.measureCount}</dd>
-                </div>
-                <div>
-                  <dt>Duration</dt>
-                  <dd>{formatDuration(scoreInfo.durationSeconds)}</dd>
-                </div>
-                <div>
-                  <dt>Pages</dt>
-                  <dd>{scoreInfo.pageCount}</dd>
-                </div>
-              </dl>
-            )}
-            <button
-              type="button"
-              className="import-score-button"
-              onClick={chooseFile}
-              disabled={isLoading}
-            >
-              {isLoading ? "Processing score…" : "Replace MusicXML"}
-            </button>
-          </div>
-          {scoreData && audioTools && (
-            <div className="score-audio-tools">
-              <button
-                type="button"
-                className="import-score-button"
-                onClick={audioTools.generate}
-                disabled={audioTools.status === "generating"}
-              >
-                {audioTools.status === "generating"
-                  ? "Generating WAV…"
-                  : audioTools.status === "ready"
-                    ? "Regenerate WAV"
-                    : "Generate WAV"}
-              </button>
-              {audioTools.downloadUrl && (
-                <a
-                  className="download-wav-link"
-                  href={audioTools.downloadUrl}
-                  download="rubato-backing-track.wav"
-                >
-                  Download WAV
-                </a>
-              )}
-              {audioTools.error && (
-                <div className="sidebar-error" role="alert">
-                  {audioTools.error}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-        <div className="sidebar-footnote">
-          {scoreInfo?.title || "Upload a score to preview it here."}
-        </div>
-      </aside>
+  const durationInFrames = scoreInfo?.durationInFrames || FPS * 60;
 
+  return (
+    <div
+      className={`editor-shell${showProperties ? "" : " properties-hidden"}`}
+    >
+      <ScoreSidebar
+        scoreInfo={scoreInfo}
+        fileName={scoreInfo?.fileName}
+        isLoading={isLoading}
+        onChoose={chooseFile}
+        audioTools={audioTools}
+      />
       <main className="preview-workspace">
-        <header className="preview-header">
-          <div>
-            <div className="preview-eyebrow">REMOTION WORKSPACE</div>
-            <div className="preview-title">{scoreInfo?.title || "Music Sheet"}</div>
-          </div>
-          <div className="workspace-toolbar-actions">
-            {scoreFileInput}
-            <button
-              type="button"
-              className="toolbar-secondary-button"
-              onClick={() => navigateTo("preview")}
-            >
-              Preview Score
-            </button>
-            <button
-              type="button"
-              className="toolbar-upload-button"
-              onClick={chooseFile}
-              disabled={isLoading}
-            >
-              {isLoading ? "Processing score…" : "Upload MusicXML"}
-            </button>
-          </div>
-        </header>
+        <EditorToolbar
+          title={scoreInfo?.title}
+          fileInput={fileInput}
+          isLoading={isLoading}
+          onPreview={() => navigateTo("preview")}
+          onChoose={chooseFile}
+          showProperties={showProperties}
+          onToggleProperties={() => setShowProperties((shown) => !shown)}
+        />
         {error && (
           <div className="workspace-error" role="alert">
             {error}
@@ -334,24 +241,53 @@ const Editor = () => {
         <div className="player-container">
           <Player
             key={playerVersion}
+            ref={playerRef}
             component={MusicSheetDemo}
-            durationInFrames={scoreInfo?.durationInFrames || FPS * 60}
+            durationInFrames={durationInFrames}
             fps={FPS}
-            compositionWidth={1920}
-            compositionHeight={1080}
-            controls
+            compositionWidth={canvas.width}
+            compositionHeight={canvas.height}
             acknowledgeRemotionLicense
-            inputProps={{ scoreData, onAudioTools }}
-            style={{ width: "100%", aspectRatio: "16 / 9" }}
+            inputProps={{
+              scoreData,
+              onAudioTools,
+              scoreScale,
+              backgroundColor,
+              textLayers,
+            }}
+            style={{
+              width: `min(100%, 1100px, calc((100vh - 230px) * ${canvas.width / canvas.height}))`,
+              aspectRatio: `${canvas.width} / ${canvas.height}`,
+            }}
           />
         </div>
         {scoreInfo && (
           <div className="preview-caption">
-            {scoreInfo.measureCount} measures · {formatDuration(scoreInfo.durationSeconds)}
+            {scoreInfo.measureCount} measures · {scoreInfo.durationLabel}
             {scoreInfo.composer ? ` · ${scoreInfo.composer}` : ""}
           </div>
         )}
       </main>
+      <PropertiesSidebar
+        canvas={canvas}
+        setCanvas={setCanvas}
+        scoreScale={scoreScale}
+        setScoreScale={setScoreScale}
+        backgroundColor={backgroundColor}
+        setBackgroundColor={setBackgroundColor}
+        textLayers={textLayers}
+        setTextLayers={setTextLayers}
+        scoreTitle={scoreInfo?.title}
+      />
+      <TimelineDock
+        playerRef={playerRef}
+        currentFrame={currentFrame}
+        setCurrentFrame={setCurrentFrame}
+        isPlaying={isPlaying}
+        scoreData={scoreData}
+        durationInFrames={durationInFrames}
+        formatTime={formatTime}
+      />
     </div>
   );
 };

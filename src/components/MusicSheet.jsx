@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  Audio,
-  useCurrentFrame,
-  useRemotionEnvironment,
-  useVideoConfig,
-} from "remotion";
+import { Audio, useCurrentFrame, useVideoConfig } from "remotion";
 import { locateMeasure } from "../musicxml/timeline";
 import { PlaybackCursor } from "./PlaybackCursor";
 import { generateBackingTrack } from "../audio/generateBackingTrack";
 
 const AUDIO_SAVE_ENDPOINT = "http://localhost:4312/generated-audio";
-const SCORE_CARD_CONTENT_WIDTH = 1704;
-const SCORE_VIEWPORT_HEIGHT = 640;
-const SCORE_FOCUS_RATIO = 0.28;
-const PLAYBACK_CURSOR_HEIGHT = 90;
 
 async function saveGeneratedWav(blob) {
   const response = await globalThis.fetch(AUDIO_SAVE_ENDPOINT, {
@@ -27,10 +18,9 @@ async function saveGeneratedWav(blob) {
     );
 }
 
-export const MusicSheet = ({ scoreData, onAudioTools }) => {
+export const MusicSheet = ({ scoreData, onAudioTools, scoreScale = 1.05 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const { isRendering } = useRemotionEnvironment();
+  const { fps, width, height } = useVideoConfig();
   const score = scoreData;
   const [audioSource, setAudioSource] = useState(null);
   const [audioDownloadUrl, setAudioDownloadUrl] = useState(null);
@@ -81,29 +71,71 @@ export const MusicSheet = ({ scoreData, onAudioTools }) => {
   }
 
   const { measure, progress } = locateMeasure(score.timeline, frame, fps);
-  const layout = score.measures[measure?.index] || score.measures[0];
-  if (!layout)
+  const currentLayout = score.measures[measure?.index] || score.measures[0];
+  if (!currentLayout)
     return <div className="score-message">No measure layout was found.</div>;
-  const pageSvg = score.pages[layout.page];
-  const pageBounds = score.pageBounds[layout.page];
-  const scale = SCORE_CARD_CONTENT_WIDTH / pageBounds.width;
-  const viewportHeight = SCORE_VIEWPORT_HEIGHT;
-  const targetStaffY = layout.staffY;
-  const focusY = viewportHeight * SCORE_FOCUS_RATIO;
-  const pageOffsetY = focusY - (targetStaffY + layout.staffHeight / 2) * scale;
-  const svg = pageSvg.replace("<svg ", '<svg class="score-page-svg" ');
-  const cursorX = Math.max(
-    0,
-    Math.min(
-      SCORE_CARD_CONTENT_WIDTH,
-      (layout.x + layout.width * progress) * scale,
-    ),
+  const pageSystems = [
+    ...new Map(
+      score.measures
+        .filter((item) => item.page === 0)
+        .sort((a, b) => a.systemY - b.systemY)
+        .map((item) => [item.systemY, item]),
+    ).values(),
+  ];
+  const pageBounds = score.pageBounds[0];
+  const viewportWidth = width * 0.97;
+  const viewportHeight = height * 0.97;
+  const scale = (viewportWidth / pageBounds.width) * scoreScale;
+  const pageOffsetX = (viewportWidth - pageBounds.width * scale) / 2;
+  const topInset = height * 0.015;
+  const maxVisibleContentHeight = (viewportHeight - topInset * 2) / scale;
+  let visibleSystems = pageSystems.slice(0, 4);
+  while (
+    visibleSystems.length > 1 &&
+    visibleSystems.at(-1).systemY +
+      visibleSystems.at(-1).systemHeight -
+      pageBounds.y >
+      maxVisibleContentHeight
+  ) {
+    visibleSystems = visibleSystems.slice(0, -1);
+  }
+  const lastVisibleSystem = visibleSystems.at(-1);
+  const visiblePageEnd = lastVisibleSystem
+    ? lastVisibleSystem.systemY + lastVisibleSystem.systemHeight
+    : pageBounds.y + pageBounds.height;
+  const visibleContentHeight = visiblePageEnd - pageBounds.y;
+  const pageWindowHeight = visibleContentHeight * scale;
+  const visibleSheetHeight = Math.min(
+    viewportHeight,
+    pageWindowHeight + topInset * 2,
   );
+  const pageOffsetY = topInset;
+  const cursorHeight = currentLayout.staffHeight * scale;
+  const cursorY =
+    pageOffsetY +
+    (currentLayout.staffY + currentLayout.staffHeight / 2 - pageBounds.y) *
+      scale -
+    cursorHeight / 2;
+  const viewBox = `${pageBounds.x} ${pageBounds.y} ${pageBounds.width} ${visibleContentHeight}`;
+  const svg = score.pages[0].replace(/<svg\b([^>]*)>/, (_match, attributes) => {
+    const withoutViewBox = attributes.replace(/\sviewBox="[^"]*"/, "");
+    return `<svg${withoutViewBox} viewBox="${viewBox}" class="score-page-svg">`;
+  });
+  const cursorX =
+    pageOffsetX +
+    (currentLayout.x - pageBounds.x + currentLayout.width * progress) * scale;
+  const cursorIsVisible =
+    currentLayout.page === 0 &&
+    visibleSystems.some((system) => system.systemY === currentLayout.systemY);
   const cssVariables = {
+    "--page-width": `${pageBounds.width * scale}px`,
+    "--page-height": `${pageWindowHeight}px`,
+    "--page-offset-x": `${pageOffsetX}px`,
     "--page-offset-y": `${pageOffsetY}px`,
-    "--page-height": `${pageBounds.height * scale}px`,
     "--cursor-x": `${cursorX}px`,
-    "--cursor-y": `${focusY - PLAYBACK_CURSOR_HEIGHT / 2}px`,
+    "--cursor-y": `${cursorY}px`,
+    "--cursor-height": `${cursorHeight}px`,
+    "--score-window-height": `${visibleSheetHeight}px`,
   };
   return (
     <div className="music-sheet-stage">
@@ -114,7 +146,7 @@ export const MusicSheet = ({ scoreData, onAudioTools }) => {
             dangerouslySetInnerHTML={{ __html: svg }}
           />
         </div>
-        <PlaybackCursor />
+        {cursorIsVisible && <PlaybackCursor />}
         <div className="measure-counter">{`Measure ${measure.number} / ${score.timeline.length} · ${score.fileName}`}</div>
         {audioSource && <Audio src={audioSource} />}
       </div>

@@ -1,21 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Audio,
-  Interactive,
-  continueRender,
-  delayRender,
-  staticFile,
   useCurrentFrame,
   useRemotionEnvironment,
   useVideoConfig,
 } from "remotion";
-import { loadMusicXml } from "../musicxml/loadMusicXml";
-import { locateMeasure, parseMusicTimeline } from "../musicxml/timeline";
-import { renderMusicXml } from "../verovio/renderMusicXml";
+import { locateMeasure } from "../musicxml/timeline";
 import { PlaybackCursor } from "./PlaybackCursor";
 import { generateBackingTrack } from "../audio/generateBackingTrack";
 
-const GENERATED_AUDIO_PATH = "generated/backing-track.wav";
 const AUDIO_SAVE_ENDPOINT = "http://localhost:4312/generated-audio";
 const SCORE_CARD_CONTENT_WIDTH = 1704;
 const SCORE_VIEWPORT_HEIGHT = 640;
@@ -34,54 +27,15 @@ async function saveGeneratedWav(blob) {
     );
 }
 
-export const MusicSheet = ({ src }) => {
+export const MusicSheet = ({ scoreData, onAudioTools }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { isRendering } = useRemotionEnvironment();
-  const [score, setScore] = useState(null);
-  const [error, setError] = useState(null);
+  const score = scoreData;
   const [audioSource, setAudioSource] = useState(null);
   const [audioDownloadUrl, setAudioDownloadUrl] = useState(null);
   const [audioStatus, setAudioStatus] = useState("idle");
   const [audioError, setAudioError] = useState(null);
-  useEffect(() => {
-    const handle = delayRender("Loading score and generating backing audio", {
-      timeoutInMilliseconds: 240000,
-    });
-    let cancelled = false;
-    (async () => {
-      try {
-        const xml = await loadMusicXml(staticFile(src));
-        const timeline = parseMusicTimeline(xml);
-        const engraving = await renderMusicXml(xml);
-        if (cancelled) return;
-        setScore({ ...engraving, timeline });
-        const audioPath = staticFile(GENERATED_AUDIO_PATH);
-        const response = await globalThis.fetch(audioPath);
-        if (isRendering || !response.ok) {
-          const wav = await generateBackingTrack(
-            engraving.noteEvents,
-            timeline.at(-1)?.end || 0,
-          );
-          await saveGeneratedWav(wav);
-          if (!cancelled) setAudioSource(AUDIO_SAVE_ENDPOINT);
-        } else {
-          if (!cancelled) setAudioSource(audioPath);
-        }
-      } catch (e) {
-        if (!cancelled)
-          setError(
-            e instanceof Error ? e.message : "Unable to render this score.",
-          );
-      } finally {
-        continueRender(handle);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [src, isRendering]);
-
   useEffect(
     () => () => {
       if (audioDownloadUrl) URL.revokeObjectURL(audioDownloadUrl);
@@ -89,7 +43,7 @@ export const MusicSheet = ({ src }) => {
     [audioDownloadUrl],
   );
 
-  const generateAudio = async () => {
+  const generateAudio = useCallback(async () => {
     if (!score || audioStatus === "generating") return;
     setAudioStatus("generating");
     setAudioError(null);
@@ -110,12 +64,21 @@ export const MusicSheet = ({ src }) => {
       );
       setAudioStatus("error");
     }
-  };
-  if (error)
+  }, [score, audioStatus]);
+
+  useEffect(() => {
+    onAudioTools?.({
+      status: audioStatus,
+      error: audioError,
+      downloadUrl: audioDownloadUrl,
+      generate: generateAudio,
+    });
+  }, [onAudioTools, audioStatus, audioError, audioDownloadUrl, generateAudio]);
+  if (!score) {
     return (
-      <div className="score-message">Score could not be displayed: {error}</div>
+      <div className="score-message">Upload a score to preview it here.</div>
     );
-  if (!score) return <div className="score-message">Loading score…</div>;
+  }
 
   const { measure, progress } = locateMeasure(score.timeline, frame, fps);
   const layout = score.measures[measure?.index] || score.measures[0];
@@ -152,37 +115,8 @@ export const MusicSheet = ({ src }) => {
           />
         </div>
         <PlaybackCursor />
-        <div className="measure-counter">{`Measure ${measure.number} / ${score.timeline.length}`}</div>
+        <div className="measure-counter">{`Measure ${measure.number} / ${score.timeline.length} · ${score.fileName}`}</div>
         {audioSource && <Audio src={audioSource} />}
-        {!isRendering && (
-          <>
-            <div className="audio-tools">
-              <Interactive.Button
-                type="button"
-                name="Generate WAV"
-                className="audio-button audio-generate"
-                onClick={generateAudio}
-                disabled={audioStatus === "generating"}
-              >
-                {audioStatus === "generating"
-                  ? "Generating audio…"
-                  : audioStatus === "ready"
-                    ? "Regenerate WAV"
-                    : "Generate WAV"}
-              </Interactive.Button>
-              {audioDownloadUrl && (
-                <a
-                  className="audio-download"
-                  href={audioDownloadUrl}
-                  download="rubato-backing-track.wav"
-                >
-                  Download WAV
-                </a>
-              )}
-              {audioError && <span className="audio-error">{audioError}</span>}
-            </div>
-          </>
-        )}
       </div>
     </div>
   );

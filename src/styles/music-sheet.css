@@ -83,7 +83,9 @@
   right: 20px;
   bottom: 16px;
   color: var(--score-muted);
-  font: 16px Arial, sans-serif;
+  font:
+    16px Arial,
+    sans-serif;
   pointer-events: none;
 }
 
@@ -91,47 +93,8 @@
   padding: 32px;
   color: var(--score-ink);
   background: var(--score-paper);
-  font: 28px Arial, sans-serif;
+  font:
+    28px Arial,
+    sans-serif;
   box-shadow: var(--score-card-shadow);
-}
-
-.audio-tools {
-  position: absolute;
-  z-index: 4;
-  top: 18px;
-  right: 18px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: rgba(255, 254, 250, 0.94);
-  box-shadow: 0 2px 12px rgba(26, 38, 52, 0.12);
-  font: 14px Arial, sans-serif;
-}
-
-.preview-audio {
-  display: none;
-}
-
-.audio-button,
-.audio-download {
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 5px;
-  background: #263342;
-  color: #fffefa;
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.audio-button:disabled {
-  opacity: 0.65;
-  cursor: wait;
-}
-
-.audio-error {
-  max-width: 300px;
-  color: #a32931;
 }

@@ -11,6 +11,7 @@
   "dependencies": {
     "@remotion/cli": "4.0.547",
     "@remotion/effects": "4.0.547",
+    "@remotion/player": "4.0.547",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "remotion": "4.0.547",
@@ -23,7 +24,8 @@
     "@types/web": "0.0.166",
     "eslint": "10.15.0",
     "prettier": "3.8.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "^8.4.0"
   },
   "scripts": {
     "dev": "node scripts/studio.mjs",

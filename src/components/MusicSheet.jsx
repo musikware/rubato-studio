@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Audio,
   Interactive,
@@ -10,21 +10,16 @@ import {
   useVideoConfig,
 } from "remotion";
 import { loadMusicXml } from "../musicxml/loadMusicXml";
-import {
-  locateMeasure,
-  parseMusicTimeline,
-  SECONDS_PER_QUARTER,
-} from "../musicxml/timeline";
+import { locateMeasure, parseMusicTimeline } from "../musicxml/timeline";
 import { renderMusicXml } from "../verovio/renderMusicXml";
 import { PlaybackCursor } from "./PlaybackCursor";
 import { generateBackingTrack } from "../audio/generateBackingTrack";
-import { startLiveScorePlayback } from "../audio/liveScorePlayback";
 
 const GENERATED_AUDIO_PATH = "generated/backing-track.wav";
 const AUDIO_SAVE_ENDPOINT = "http://localhost:4312/generated-audio";
 const SCORE_CARD_CONTENT_WIDTH = 1704;
-const SCORE_VIEWPORT_HEIGHT = 914;
-const SCORE_FOCUS_RATIO = 0.4;
+const SCORE_VIEWPORT_HEIGHT = 640;
+const SCORE_FOCUS_RATIO = 0.28;
 const PLAYBACK_CURSOR_HEIGHT = 90;
 
 async function saveGeneratedWav(blob) {
@@ -43,18 +38,12 @@ export const MusicSheet = ({ src }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { isRendering } = useRemotionEnvironment();
-  const audioPlayer = useRef(null);
-  const playRequest = useRef(0);
   const [score, setScore] = useState(null);
   const [error, setError] = useState(null);
   const [audioSource, setAudioSource] = useState(null);
   const [audioDownloadUrl, setAudioDownloadUrl] = useState(null);
   const [audioStatus, setAudioStatus] = useState("idle");
   const [audioError, setAudioError] = useState(null);
-  const [previewFrame, setPreviewFrame] = useState(0);
-  const [manualPreview, setManualPreview] = useState(false);
-  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   useEffect(() => {
     const handle = delayRender("Loading score and generating backing audio", {
       timeoutInMilliseconds: 240000,
@@ -100,83 +89,6 @@ export const MusicSheet = ({ src }) => {
     [audioDownloadUrl],
   );
 
-  useEffect(() => {
-    if (!isPreviewPlaying) return undefined;
-    let animationFrame;
-    const updatePlayhead = () => {
-      const playback = audioPlayer.current;
-      if (!playback) return;
-      const elapsedSeconds = Math.max(
-        0,
-        playback.context.currentTime - playback.audioStartTime,
-      );
-      const currentQuarter =
-        playback.startQuarter + elapsedSeconds / SECONDS_PER_QUARTER;
-      setPreviewFrame(currentQuarter * SECONDS_PER_QUARTER * fps);
-      if (currentQuarter >= playback.endQuarter) {
-        audioPlayer.current = null;
-        playback.stop();
-        setIsPreviewPlaying(false);
-        return;
-      }
-      animationFrame = requestAnimationFrame(updatePlayhead);
-    };
-    animationFrame = requestAnimationFrame(updatePlayhead);
-    return () => cancelAnimationFrame(animationFrame);
-  }, [isPreviewPlaying, fps]);
-
-  const playPreview = async () => {
-    if (!score || isPreviewLoading || isPreviewPlaying) return;
-    const startFrame = manualPreview ? previewFrame : frame;
-    const startQuarter = startFrame / fps / SECONDS_PER_QUARTER;
-    const requestId = playRequest.current + 1;
-    playRequest.current = requestId;
-    setManualPreview(true);
-    setPreviewFrame(startFrame);
-    setIsPreviewLoading(true);
-    setAudioError(null);
-    try {
-      const playback = await startLiveScorePlayback(
-        score.noteEvents,
-        startQuarter,
-        score.timeline.at(-1)?.end || 0,
-      );
-      if (playRequest.current !== requestId) {
-        await playback.stop();
-        return;
-      }
-      audioPlayer.current = playback;
-      setIsPreviewLoading(false);
-      setIsPreviewPlaying(true);
-    } catch (e) {
-      setIsPreviewLoading(false);
-      setAudioError(
-        e instanceof Error ? e.message : "The piano instrument could not load.",
-      );
-    }
-  };
-
-  const stopPreview = async () => {
-    playRequest.current += 1;
-    const playback = audioPlayer.current;
-    audioPlayer.current = null;
-    if (playback) {
-      const elapsedSeconds = Math.max(
-        0,
-        playback.context.currentTime - playback.audioStartTime,
-      );
-      setPreviewFrame(
-        (playback.startQuarter + elapsedSeconds / SECONDS_PER_QUARTER) *
-          SECONDS_PER_QUARTER *
-          fps,
-      );
-      await playback.stop();
-    }
-    setManualPreview(true);
-    setIsPreviewLoading(false);
-    setIsPreviewPlaying(false);
-  };
-
   const generateAudio = async () => {
     if (!score || audioStatus === "generating") return;
     setAudioStatus("generating");
@@ -205,8 +117,7 @@ export const MusicSheet = ({ src }) => {
     );
   if (!score) return <div className="score-message">Loading score…</div>;
 
-  const activeFrame = !isRendering && manualPreview ? previewFrame : frame;
-  const { measure, progress } = locateMeasure(score.timeline, activeFrame, fps);
+  const { measure, progress } = locateMeasure(score.timeline, frame, fps);
   const layout = score.measures[measure?.index] || score.measures[0];
   if (!layout)
     return <div className="score-message">No measure layout was found.</div>;
@@ -242,32 +153,10 @@ export const MusicSheet = ({ src }) => {
         </div>
         <PlaybackCursor />
         <div className="measure-counter">{`Measure ${measure.number} / ${score.timeline.length}`}</div>
-        {audioSource &&
-          (isRendering || (!isPreviewPlaying && !isPreviewLoading)) && (
-            <Audio src={audioSource} />
-          )}
+        {audioSource && <Audio src={audioSource} />}
         {!isRendering && (
           <>
             <div className="audio-tools">
-              <Interactive.Button
-                type="button"
-                name="Play score audio"
-                className="audio-button"
-                onClick={playPreview}
-                disabled={!score || isPreviewPlaying || isPreviewLoading}
-              >
-                {isPreviewLoading ? "Loading piano…" : "Play"}
-              </Interactive.Button>
-              <Interactive.Button
-                type="button"
-                name="Stop score audio"
-                className="audio-button"
-                onClick={stopPreview}
-                disabled={!isPreviewPlaying && !isPreviewLoading}
-                hidden
-              >
-                Stop
-              </Interactive.Button>
               <Interactive.Button
                 type="button"
                 name="Generate WAV"

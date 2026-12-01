@@ -5,9 +5,9 @@
   --score-muted: #56616d;
   --score-cursor: #e34b52;
   --score-cursor-glow: rgba(227, 75, 82, 0.55);
-  --score-frame-padding: 54px;
+  --score-frame-padding: 24px 72px 54px;
   --score-card-width: 94%;
-  --score-card-height: 94%;
+  --score-card-height: 76%;
   --score-card-shadow: 0 14px 40px rgba(26, 38, 52, 0.16);
   --score-cursor-width: 3px;
   --score-cursor-height: 90px;
@@ -42,7 +42,10 @@
 
 .score-viewport {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 640px;
   overflow: hidden;
 }
 

@@ -1,13 +1,13 @@
-import { AbsoluteFill } from "remotion";
+import { AbsoluteFill, Audio } from "remotion";
 import { MusicSheet } from "./components/MusicSheet";
 import "./styles/music-sheet.css";
 
 export const MusicSheetDemo = ({
   scoreData,
-  onAudioTools,
   scoreScale,
   backgroundColor,
   textLayers = [],
+  exportAudioSource,
 }) => {
   return (
     <AbsoluteFill
@@ -16,9 +16,9 @@ export const MusicSheetDemo = ({
     >
       <MusicSheet
         scoreData={scoreData}
-        onAudioTools={onAudioTools}
         scoreScale={scoreScale}
       />
+      {exportAudioSource && <Audio src={exportAudioSource} />}
       {textLayers.map((layer) => (
         <div
           key={layer.id}

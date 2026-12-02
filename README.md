@@ -1,54 +1,71 @@
-# Remotion video
+# Rubato Studio
 
-<p align="center">
-  <a href="https://github.com/remotion-dev/logo">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://github.com/remotion-dev/logo/raw/main/animated-logo-banner-dark.apng">
-      <img alt="Animated Remotion Logo" src="https://github.com/remotion-dev/logo/raw/main/animated-logo-banner-light.gif">
-    </picture>
-  </a>
-</p>
+Rubato Studio turns MusicXML scores into animated videos. Upload a score, review its details, and open it in the Remotion Player workspace to customize the canvas and preview playback.
 
-Welcome to your Remotion project!
+## Tech stack
 
-## Commands
+- **React 19** for the upload, score preview, and editing workspace.
+- **Remotion 4** and **@remotion/player** for the animated score composition, browser preview, and video rendering.
+- **Vite 8** for the workspace development server.
+- **Verovio 6** for MusicXML engraving, measure layout, and note timing.
+- **smplr 1** and the Web Audio API for live, multitimbral score playback and export WAV generation.
+- **Node.js HTTP service** for handing the current score and export WAV to Remotion.
+- **pnpm** for package management and project commands.
 
-**Install Dependencies**
+## Features
 
-```console
-pnpm i
+- Upload `.musicxml`, `.xml`, and `.mxl` scores.
+- Review score title, composer, measure count, duration, page count, and a score preview before opening the workspace.
+- Preview an animated playback cursor that follows the score as it advances through systems and pages.
+- Play, pause, and seek through the score with browser audio. MusicXML instrument programs are mapped to matching GM soundfont instruments, including violin and cello.
+- Customize the video canvas with 16:9, 9:16, and 1:1 aspect ratios; adjust score scale; choose a background preset or custom color; and add text overlays.
+- Generate an export WAV for Remotion video renders. Export audio uses the same instrument mapping as browser playback.
+
+## How to run
+
+### Requirements
+
+- Node.js `20.19+`, `22.13+`, or `24+`
+- pnpm
+
+### Start the app
+
+Install the dependencies:
+
+```sh
+pnpm install
 ```
 
-**Start Preview**
+Start Rubato Studio:
 
-```console
-pnpm run dev
+```sh
+pnpm dev
 ```
 
-**Render video**
+This starts the Vite workspace at [http://127.0.0.1:5173](http://127.0.0.1:5173) and automatically starts the local score/audio service on port `4312`. Keep this command running while using the app or rendering a video.
 
-```console
-pnpm exec remotion render
+Upload a MusicXML score, continue through the score preview, then choose **Open Player workspace** to edit and play it.
+
+### Render a video
+
+With `pnpm dev` running and a score uploaded, render the `MusicSheetDemo` composition:
+
+```sh
+pnpm exec remotion render src/index.jsx MusicSheetDemo out/rubato-studio.mp4
 ```
 
-**Upgrade Remotion**
+To include score audio in the render, choose **Generate WAV for export** in the workspace before rendering.
 
-```console
-pnpm exec remotion upgrade
+### Other commands
+
+Run the linter:
+
+```sh
+pnpm lint
 ```
 
-## Docs
+Bundle the Remotion project:
 
-Get started with Remotion by reading the [fundamentals page](https://www.remotion.dev/docs/the-fundamentals).
-
-## Help
-
-We provide help on our [Discord server](https://discord.gg/6VzzNDwUwV).
-
-## Issues
-
-Found an issue with Remotion? [File an issue here](https://github.com/remotion-dev/remotion/issues/new).
-
-## License
-
-Note that for some entities a company license is needed. [Read the terms here](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md).
+```sh
+pnpm build
+```

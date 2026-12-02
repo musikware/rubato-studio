@@ -1,5 +1,12 @@
 import { createServer } from "node:http";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readFile,
+  rename,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,6 +86,21 @@ const server = createServer(async (request, response) => {
         response.writeHead(400).end("Invalid rendered score data.");
         return;
       }
+      try {
+        const previousScore = JSON.parse(
+          await readFile(currentScorePath, "utf8"),
+        );
+        if (
+          JSON.stringify(previousScore.noteEvents) !==
+          JSON.stringify(score.noteEvents)
+        ) {
+          await unlink(wavPath).catch((error) => {
+            if (error.code !== "ENOENT") throw error;
+          });
+        }
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
       await mkdir(path.dirname(currentScorePath), { recursive: true });
       await writeFile(temporaryScorePath, JSON.stringify(score));
       await rename(temporaryScorePath, currentScorePath);
@@ -104,6 +126,22 @@ const server = createServer(async (request, response) => {
       response
         .writeHead(404)
         .end("Generate the WAV from the Studio preview first.");
+    }
+    return;
+  }
+  if (
+    request.method === "GET" &&
+    request.url === "/generated-audio/status"
+  ) {
+    try {
+      await stat(wavPath);
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(JSON.stringify({ available: true }));
+    } catch {
+      response
+        .writeHead(200, { "Content-Type": "application/json" })
+        .end(JSON.stringify({ available: false }));
     }
     return;
   }

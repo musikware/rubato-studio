@@ -9,6 +9,8 @@ import { ScoreSidebar } from "./components/editor/ScoreSidebar";
 import { TimelineDock } from "./components/editor/TimelineDock";
 import { UploadArea } from "./components/editor/UploadArea";
 import { CANVAS_PRESETS } from "./components/editor/constants";
+import { createLiveScorePlayback } from "./audio/liveScorePlayback";
+import { generateBackingTrack } from "./audio/generateBackingTrack";
 import { loadMusicXml } from "./musicxml/loadMusicXml";
 import {
   FRAMES_PER_SECOND,
@@ -22,6 +24,7 @@ import "./styles/editor.css";
 const FPS = FRAMES_PER_SECOND;
 const ACCEPTED_FILES = ".musicxml,.xml,.mxl";
 const SCORE_HANDOFF_ENDPOINT = "http://127.0.0.1:4312/current-score";
+const AUDIO_SAVE_ENDPOINT = "http://127.0.0.1:4312/generated-audio";
 const formatDuration = (seconds) => {
   const minutes = Math.floor(seconds / 60);
   const remainder = Math.floor(seconds % 60);
@@ -41,6 +44,9 @@ const Editor = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [playerVersion, setPlayerVersion] = useState(0);
   const [audioTools, setAudioTools] = useState(null);
+  const liveAudioRef = useRef(null);
+  const exportAudioUrlRef = useRef(null);
+  const [liveAudioError, setLiveAudioError] = useState(null);
   const [canvas, setCanvas] = useState(CANVAS_PRESETS[0]);
   const [scoreScale, setScoreScale] = useState(1.05);
   const [showProperties, setShowProperties] = useState(true);
@@ -61,7 +67,77 @@ const Editor = () => {
     return () => window.removeEventListener("popstate", restoreView);
   }, [scoreData]);
 
-  const onAudioTools = useCallback((tools) => setAudioTools(tools), []);
+  const generateExportWav = useCallback(async () => {
+    if (!scoreData || audioTools?.status === "generating") return;
+    setAudioTools({ status: "generating", error: null, downloadUrl: null });
+    try {
+      const blob = await generateBackingTrack(
+        scoreData.noteEvents,
+        scoreData.timeline.at(-1)?.end || 0,
+      );
+      if (exportAudioUrlRef.current)
+        URL.revokeObjectURL(exportAudioUrlRef.current);
+      const downloadUrl = URL.createObjectURL(blob);
+      exportAudioUrlRef.current = downloadUrl;
+      setAudioTools({ status: "saving", error: null, downloadUrl });
+      const response = await fetch(AUDIO_SAVE_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "audio/wav" },
+        body: blob,
+      });
+      if (!response.ok) throw new Error(await response.text());
+      setAudioTools({ status: "ready", error: null, downloadUrl });
+    } catch (audioError) {
+      setAudioTools((current) => ({
+        ...current,
+        status: "error",
+        error:
+          audioError instanceof Error
+            ? audioError.message
+            : "Could not prepare the export WAV.",
+      }));
+    }
+  }, [scoreData, audioTools?.status]);
+
+  useEffect(() => {
+    setAudioTools(null);
+    setLiveAudioError(null);
+    return () => {
+      if (exportAudioUrlRef.current) {
+        URL.revokeObjectURL(exportAudioUrlRef.current);
+        exportAudioUrlRef.current = null;
+      }
+    };
+  }, [scoreData]);
+
+  useEffect(() => {
+    if (!scoreData) return;
+    let engine;
+    try {
+      engine = createLiveScorePlayback(scoreData.noteEvents);
+      liveAudioRef.current = engine;
+      engine.ready.catch((audioError) => {
+        if (liveAudioRef.current === engine) {
+          setLiveAudioError(
+            audioError instanceof Error
+              ? audioError.message
+              : "Could not load piano samples for preview.",
+          );
+        }
+      });
+    } catch (audioError) {
+      setLiveAudioError(
+        audioError instanceof Error
+          ? audioError.message
+          : "Could not initialize audio preview.",
+      );
+      return;
+    }
+    return () => {
+      if (liveAudioRef.current === engine) liveAudioRef.current = null;
+      void engine.dispose();
+    };
+  }, [scoreData]);
 
   useEffect(() => {
     if (!scoreData) return;
@@ -90,19 +166,75 @@ const Editor = () => {
 
   useEffect(() => {
     const player = playerRef.current;
-    if (!player) return;
-    const onFrameUpdate = (event) => setCurrentFrame(event.detail.frame);
-    const onPlay = () => setIsPlaying(true);
-    const onPause = () => setIsPlaying(false);
+    if (!player || !scoreData || view !== "workspace") return;
+    let previewIsPlaying = false;
+    let previewRequest = 0;
+    let requestedFrame = player.getCurrentFrame();
+    const onFrameUpdate = (event) => {
+      requestedFrame = event.detail.frame;
+      setCurrentFrame(requestedFrame);
+    };
+    const startAudioAt = (frame) => {
+      if (Number.isFinite(frame)) requestedFrame = frame;
+      previewIsPlaying = true;
+      setIsPlaying(true);
+      setLiveAudioError(null);
+      const request = ++previewRequest;
+      const engine = liveAudioRef.current;
+      if (!engine) return;
+      const frameToQuarter = (nextFrame) =>
+        nextFrame / FPS / SECONDS_PER_QUARTER;
+      engine
+        .playFrom(
+          () => frameToQuarter(requestedFrame),
+          () => previewIsPlaying && request === previewRequest,
+        )
+        .catch((audioError) => {
+          if (request !== previewRequest) return;
+          previewIsPlaying = false;
+          setIsPlaying(false);
+          player.pause();
+          setLiveAudioError(
+            audioError instanceof Error
+              ? audioError.message
+              : "Audio preview failed.",
+          );
+        });
+    };
+    const stopAudio = () => {
+      previewIsPlaying = false;
+      previewRequest += 1;
+      liveAudioRef.current?.stop();
+    };
+    const onPlay = () => startAudioAt(player.getCurrentFrame());
+    const onPause = () => {
+      setIsPlaying(false);
+      stopAudio();
+    };
+    const onSeeked = (event) => {
+      requestedFrame = event.detail.frame;
+      setCurrentFrame(requestedFrame);
+      if (previewIsPlaying) startAudioAt(requestedFrame);
+      else liveAudioRef.current?.stop();
+    };
+    const onEnded = () => {
+      setIsPlaying(false);
+      stopAudio();
+    };
     player.addEventListener("frameupdate", onFrameUpdate);
     player.addEventListener("play", onPlay);
     player.addEventListener("pause", onPause);
+    player.addEventListener("seeked", onSeeked);
+    player.addEventListener("ended", onEnded);
     return () => {
+      stopAudio();
       player.removeEventListener("frameupdate", onFrameUpdate);
       player.removeEventListener("play", onPlay);
       player.removeEventListener("pause", onPause);
+      player.removeEventListener("seeked", onSeeked);
+      player.removeEventListener("ended", onEnded);
     };
-  }, [playerVersion, view]);
+  }, [playerVersion, view, scoreData]);
 
   const importFile = async (file) => {
     if (!file) return;
@@ -221,7 +353,16 @@ const Editor = () => {
         fileName={scoreInfo?.fileName}
         isLoading={isLoading}
         onChoose={chooseFile}
-        audioTools={audioTools}
+        audioTools={
+          scoreInfo
+            ? {
+                status: audioTools?.status || "idle",
+                error: audioTools?.error || liveAudioError,
+                downloadUrl: audioTools?.downloadUrl,
+                generate: generateExportWav,
+              }
+            : null
+        }
       />
       <main className="preview-workspace">
         <EditorToolbar
@@ -248,13 +389,12 @@ const Editor = () => {
             acknowledgeRemotionLicense
             inputProps={{
               scoreData,
-              onAudioTools,
               scoreScale,
               backgroundColor,
               textLayers,
             }}
             style={{
-              width: `min(100%, 1100px, calc((100vh - 230px) * ${canvas.width / canvas.height}))`,
+              width: `min(100%, calc((100dvh - 190px) * ${canvas.width / canvas.height}))`,
               aspectRatio: `${canvas.width} / ${canvas.height}`,
             }}
           />

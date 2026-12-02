@@ -1,69 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { Audio, useCurrentFrame, useVideoConfig } from "remotion";
+import { useCurrentFrame, useVideoConfig } from "remotion";
 import { locateMeasure } from "../musicxml/timeline";
 import { PlaybackCursor } from "./PlaybackCursor";
-import { generateBackingTrack } from "../audio/generateBackingTrack";
 
-const AUDIO_SAVE_ENDPOINT = "http://localhost:4312/generated-audio";
-
-async function saveGeneratedWav(blob) {
-  const response = await globalThis.fetch(AUDIO_SAVE_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "audio/wav" },
-    body: blob,
-  });
-  if (!response.ok)
-    throw new Error(
-      "The WAV rendered, but the project audio file could not be saved.",
-    );
-}
-
-export const MusicSheet = ({ scoreData, onAudioTools, scoreScale = 1.05 }) => {
+export const MusicSheet = ({ scoreData, scoreScale = 1.05 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
   const score = scoreData;
-  const [audioSource, setAudioSource] = useState(null);
-  const [audioDownloadUrl, setAudioDownloadUrl] = useState(null);
-  const [audioStatus, setAudioStatus] = useState("idle");
-  const [audioError, setAudioError] = useState(null);
-  useEffect(
-    () => () => {
-      if (audioDownloadUrl) URL.revokeObjectURL(audioDownloadUrl);
-    },
-    [audioDownloadUrl],
-  );
-
-  const generateAudio = useCallback(async () => {
-    if (!score || audioStatus === "generating") return;
-    setAudioStatus("generating");
-    setAudioError(null);
-    let wavIsAvailableForDownload = false;
-    try {
-      const blob = await generateBackingTrack(
-        score.noteEvents,
-        score.timeline.at(-1)?.end || 0,
-      );
-      setAudioDownloadUrl(URL.createObjectURL(blob));
-      wavIsAvailableForDownload = true;
-      await saveGeneratedWav(blob);
-      setAudioSource(AUDIO_SAVE_ENDPOINT);
-      setAudioStatus("ready");
-    } catch (e) {
-      setAudioError(
-        `${e instanceof Error ? e.message : "Audio generation failed."}${wavIsAvailableForDownload ? " The WAV download is still available." : ""}`,
-      );
-      setAudioStatus("error");
-    }
-  }, [score, audioStatus]);
-
-  useEffect(() => {
-    onAudioTools?.({
-      status: audioStatus,
-      error: audioError,
-      downloadUrl: audioDownloadUrl,
-      generate: generateAudio,
-    });
-  }, [onAudioTools, audioStatus, audioError, audioDownloadUrl, generateAudio]);
   if (!score) {
     return (
       <div className="score-message">Upload a score to preview it here.</div>
@@ -171,7 +113,6 @@ export const MusicSheet = ({ scoreData, onAudioTools, scoreScale = 1.05 }) => {
           {cursorIsVisible && <PlaybackCursor />}
         </div>
         <div className="measure-counter">{`Measure ${measure.number} / ${score.timeline.length} · ${score.fileName}`}</div>
-        {audioSource && <Audio src={audioSource} />}
       </div>
     </div>
   );

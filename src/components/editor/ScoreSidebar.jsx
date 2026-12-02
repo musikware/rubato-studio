@@ -53,13 +53,15 @@ export const ScoreSidebar = ({
             type="button"
             className="import-score-button"
             onClick={audioTools.generate}
-            disabled={audioTools.status === "generating"}
+            disabled={["generating", "saving"].includes(audioTools.status)}
           >
             {audioTools.status === "generating"
-              ? "Generating WAV…"
+              ? "Preparing export WAV…"
+              : audioTools.status === "saving"
+                ? "Saving export WAV…"
               : audioTools.status === "ready"
-                ? "Regenerate WAV"
-                : "Generate WAV"}
+                ? "Regenerate export WAV"
+                : "Generate WAV for export"}
           </button>
           {audioTools.downloadUrl && (
             <a
@@ -67,7 +69,7 @@ export const ScoreSidebar = ({
               href={audioTools.downloadUrl}
               download="rubato-backing-track.wav"
             >
-              Download WAV
+              Download export WAV
             </a>
           )}
           {audioTools.error && (

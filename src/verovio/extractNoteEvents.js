@@ -1,4 +1,4 @@
-export function extractNoteEvents(toolkit) {
+export function extractNoteEvents(toolkit, noteInstruments = new Map()) {
   const timemap = toolkit.renderToTimemap();
   toolkit.renderToMIDI();
 
@@ -11,7 +11,13 @@ export function extractNoteEvents(toolkit) {
       const midi = Number(toolkit.getMIDIValuesForElement(id).pitch);
       const duration = point.qstamp - start.quarter;
       if (Number.isFinite(midi) && duration > 0) {
-        noteEvents.push({midi, start: start.quarter, duration, velocity: 78});
+        noteEvents.push({
+          midi,
+          start: start.quarter,
+          duration,
+          velocity: 78,
+          instrument: noteInstruments.get(id) || 'acoustic_grand_piano',
+        });
       }
       noteStarts.delete(id);
     }

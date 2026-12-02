@@ -1,5 +1,6 @@
 import {getVerovioToolkit} from './verovio';
 import {extractNoteEvents} from './extractNoteEvents';
+import {getSoundfontInstrument} from '../audio/instruments';
 
 function prepareXml(xml) {
   const doc = new globalThis.DOMParser().parseFromString(xml, 'application/xml');
@@ -7,7 +8,64 @@ function prepareXml(xml) {
   [...doc.querySelectorAll('part > measure')].forEach((measure, index) => {
     measure.setAttribute('xml:id', `score-measure-${index + 1}`);
   });
-  return new globalThis.XMLSerializer().serializeToString(doc);
+
+  const scoreParts = new Map();
+  for (const scorePart of doc.querySelectorAll('part-list > score-part')) {
+    const partId = scorePart.getAttribute('id');
+    const namesByInstrumentId = new Map();
+    for (const instrument of scorePart.querySelectorAll('score-instrument')) {
+      namesByInstrumentId.set(
+        instrument.getAttribute('id'),
+        instrument.querySelector('instrument-name')?.textContent?.trim() ||
+          instrument.querySelector('instrument-sound')?.textContent?.trim() ||
+          '',
+      );
+    }
+    const programsByInstrumentId = new Map();
+    for (const instrument of scorePart.querySelectorAll('midi-instrument')) {
+      programsByInstrumentId.set(
+        instrument.getAttribute('id'),
+        Number(instrument.querySelector('midi-program')?.textContent),
+      );
+    }
+    const defaultProgram = programsByInstrumentId.values().next().value;
+    const defaultName = scorePart.querySelector('part-name')?.textContent?.trim();
+    scoreParts.set(partId, {
+      namesByInstrumentId,
+      programsByInstrumentId,
+      defaultProgram,
+      defaultName,
+    });
+  }
+
+  const noteInstruments = new Map();
+  const xmlNamespace = 'http://www.w3.org/XML/1998/namespace';
+  let noteIndex = 0;
+  for (const part of doc.querySelectorAll('score-partwise > part')) {
+    const partInstruments = scoreParts.get(part.getAttribute('id'));
+    for (const note of part.querySelectorAll('measure > note')) {
+      let noteId = note.getAttributeNS(xmlNamespace, 'id');
+      if (!noteId) {
+        noteId = `score-note-${noteIndex}`;
+        note.setAttributeNS(xmlNamespace, 'xml:id', noteId);
+      }
+      noteIndex += 1;
+
+      const instrumentId = note.querySelector('instrument')?.getAttribute('id');
+      const program =
+        partInstruments?.programsByInstrumentId.get(instrumentId) ??
+        partInstruments?.defaultProgram;
+      const name =
+        partInstruments?.namesByInstrumentId.get(instrumentId) ||
+        partInstruments?.defaultName;
+      noteInstruments.set(noteId, getSoundfontInstrument(program, name));
+    }
+  }
+
+  return {
+    xml: new globalThis.XMLSerializer().serializeToString(doc),
+    noteInstruments,
+  };
 }
 
 function getMeasureLayouts(svg, page) {
@@ -55,8 +113,9 @@ export async function renderMusicXml(xml) {
   const toolkit = await getVerovioToolkit();
   if (typeof xml !== 'string' || !xml.trim()) throw new Error('The MusicXML file is empty.');
   toolkit.setOptions({pageWidth: 2600, pageHeight: 3600, scale: 55, breaks: 'auto', svgContentBoundingBoxes: true});
-  if (!toolkit.loadData(prepareXml(xml))) throw new Error('Verovio could not parse this MusicXML file.');
-  const noteEvents = extractNoteEvents(toolkit);
+  const prepared = prepareXml(xml);
+  if (!toolkit.loadData(prepared.xml)) throw new Error('Verovio could not parse this MusicXML file.');
+  const noteEvents = extractNoteEvents(toolkit, prepared.noteInstruments);
   if (noteEvents.length === 0) throw new Error('Verovio did not find any playable pitched notes.');
   const pages = [];
   const measures = [];

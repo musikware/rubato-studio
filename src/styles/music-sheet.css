@@ -38,9 +38,32 @@
   box-shadow: var(--score-card-shadow);
 }
 
+.music-score-title {
+  position: absolute;
+  z-index: 4;
+  top: 2%;
+  left: 4%;
+  display: flex;
+  width: 92%;
+  height: 10%;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--score-ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: min(3.4vw, 4.5vh, 58px);
+  font-weight: 600;
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .score-viewport {
   position: absolute;
-  inset: 0;
+  top: 14%;
+  right: 0;
+  bottom: 2%;
+  left: 0;
   overflow: hidden;
   background: var(--score-paper);
 }
@@ -57,7 +80,8 @@
   height: var(--page-height);
 }
 
-.score-page-svg {
+.score-page-svg,
+.score-page > svg {
   position: absolute;
   top: 0;
   left: 0;

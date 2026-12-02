@@ -127,7 +127,7 @@ const Editor = () => {
               creator.getAttribute("type")?.toLowerCase() === "composer",
           )
           ?.textContent?.trim() || "";
-      const data = { ...engraving, timeline, fileName: file.name };
+      const data = { ...engraving, timeline, fileName: file.name, title };
       setScoreData(data);
       setScoreInfo({
         fileName: file.name,
@@ -230,8 +230,6 @@ const Editor = () => {
           isLoading={isLoading}
           onPreview={() => navigateTo("preview")}
           onChoose={chooseFile}
-          showProperties={showProperties}
-          onToggleProperties={() => setShowProperties((shown) => !shown)}
         />
         {error && (
           <div className="workspace-error" role="alert">
@@ -267,6 +265,20 @@ const Editor = () => {
             {scoreInfo.composer ? ` · ${scoreInfo.composer}` : ""}
           </div>
         )}
+        {!showProperties && (
+          <button
+            type="button"
+            className="properties-reopen-button"
+            aria-label="Show properties"
+            title="Show properties"
+            onClick={() => setShowProperties(true)}
+          >
+            <svg className="properties-icon" viewBox="0 0 20 20" aria-hidden="true">
+              <rect x="2.5" y="3" width="15" height="14" rx="2" />
+              <path d="M7.5 3v14M11.5 8l2 2-2 2" />
+            </svg>
+          </button>
+        )}
       </main>
       <PropertiesSidebar
         canvas={canvas}
@@ -278,6 +290,7 @@ const Editor = () => {
         textLayers={textLayers}
         setTextLayers={setTextLayers}
         scoreTitle={scoreInfo?.title}
+        onToggleVisibility={() => setShowProperties(false)}
       />
       <TimelineDock
         playerRef={playerRef}

@@ -77,76 +77,99 @@ export const MusicSheet = ({ scoreData, onAudioTools, scoreScale = 1.05 }) => {
   const pageSystems = [
     ...new Map(
       score.measures
-        .filter((item) => item.page === 0)
+        .filter((item) => item.page === currentLayout.page)
         .sort((a, b) => a.systemY - b.systemY)
         .map((item) => [item.systemY, item]),
     ).values(),
   ];
-  const pageBounds = score.pageBounds[0];
+  const pageBounds = score.pageBounds[currentLayout.page];
+  const pageTag = score.pages[currentLayout.page].match(/<svg\b[^>]*>/)?.[0];
+  const pageSvgWidth =
+    Number.parseFloat(pageTag?.match(/\bwidth="([^"]+)/)?.[1]) ||
+    pageBounds.width;
+  const pageSvgHeight =
+    Number.parseFloat(pageTag?.match(/\bheight="([^"]+)/)?.[1]) ||
+    pageBounds.height;
   const viewportWidth = width * 0.97;
-  const viewportHeight = height * 0.97;
+  // Match the score viewport's rendered height: 84% of the card's 97% height.
+  const viewportHeight = height * 0.8148;
   const scale = (viewportWidth / pageBounds.width) * scoreScale;
-  const pageOffsetX = (viewportWidth - pageBounds.width * scale) / 2;
-  const topInset = height * 0.015;
-  const maxVisibleContentHeight = (viewportHeight - topInset * 2) / scale;
-  let visibleSystems = pageSystems.slice(0, 4);
+  const activeSystemIndex = Math.max(
+    0,
+    pageSystems.findIndex((system) => system.systemY === currentLayout.systemY),
+  );
+  let windowStart = Math.max(
+    0,
+    Math.min(activeSystemIndex - 1, pageSystems.length - 4),
+  );
+  let windowEnd = Math.min(pageSystems.length, windowStart + 4);
+  const maxVisibleContentHeight = viewportHeight / scale;
   while (
-    visibleSystems.length > 1 &&
-    visibleSystems.at(-1).systemY +
-      visibleSystems.at(-1).systemHeight -
-      pageBounds.y >
+    windowEnd - windowStart > 1 &&
+    pageSystems[windowEnd - 1].systemY +
+      pageSystems[windowEnd - 1].systemHeight -
+      pageSystems[windowStart].systemY >
       maxVisibleContentHeight
   ) {
-    visibleSystems = visibleSystems.slice(0, -1);
+    if (activeSystemIndex - windowStart < windowEnd - 1 - activeSystemIndex)
+      windowEnd -= 1;
+    else windowStart += 1;
   }
-  const lastVisibleSystem = visibleSystems.at(-1);
-  const visiblePageEnd = lastVisibleSystem
-    ? lastVisibleSystem.systemY + lastVisibleSystem.systemHeight
+  const firstVisibleSystem = pageSystems[windowStart];
+  const lastVisibleSystem = pageSystems[windowEnd - 1];
+  const systemMargin = (firstVisibleSystem?.systemHeight || 80) * 0.2;
+  const cropY = (firstVisibleSystem?.systemY ?? pageBounds.y) - systemMargin;
+  const cropEnd = lastVisibleSystem
+    ? lastVisibleSystem.systemY +
+      lastVisibleSystem.systemHeight +
+      systemMargin
     : pageBounds.y + pageBounds.height;
-  const visibleContentHeight = visiblePageEnd - pageBounds.y;
-  const pageWindowHeight = visibleContentHeight * scale;
-  const visibleSheetHeight = Math.min(
-    viewportHeight,
-    pageWindowHeight + topInset * 2,
+  const visibleContentHeight = Math.min(
+    pageBounds.y + pageBounds.height - cropY,
+    cropEnd - cropY,
   );
-  const pageOffsetY = topInset;
+  const pageWindowHeight = visibleContentHeight * scale;
+  const contentOffsetX = (viewportWidth - pageBounds.width * scale) / 2;
+  const contentOffsetY = (viewportHeight - pageWindowHeight) / 2;
+  const pageOffsetX = contentOffsetX - pageBounds.x * scale;
+  const pageOffsetY = contentOffsetY - cropY * scale;
   const cursorHeight = currentLayout.staffHeight * scale;
   const cursorY =
-    pageOffsetY +
-    (currentLayout.staffY + currentLayout.staffHeight / 2 - pageBounds.y) *
+    contentOffsetY +
+    (currentLayout.staffY +
+      currentLayout.staffHeight / 2 -
+      cropY) *
       scale -
     cursorHeight / 2;
-  const viewBox = `${pageBounds.x} ${pageBounds.y} ${pageBounds.width} ${visibleContentHeight}`;
-  const svg = score.pages[0].replace(/<svg\b([^>]*)>/, (_match, attributes) => {
-    const withoutViewBox = attributes.replace(/\sviewBox="[^"]*"/, "");
-    return `<svg${withoutViewBox} viewBox="${viewBox}" class="score-page-svg">`;
-  });
+  const svg = score.pages[currentLayout.page];
   const cursorX =
-    pageOffsetX +
+    contentOffsetX +
     (currentLayout.x - pageBounds.x + currentLayout.width * progress) * scale;
   const cursorIsVisible =
-    currentLayout.page === 0 &&
-    visibleSystems.some((system) => system.systemY === currentLayout.systemY);
+    windowStart <= activeSystemIndex && activeSystemIndex < windowEnd;
   const cssVariables = {
-    "--page-width": `${pageBounds.width * scale}px`,
-    "--page-height": `${pageWindowHeight}px`,
+    "--page-width": `${pageSvgWidth * scale}px`,
+    "--page-height": `${pageSvgHeight * scale}px`,
     "--page-offset-x": `${pageOffsetX}px`,
     "--page-offset-y": `${pageOffsetY}px`,
     "--cursor-x": `${cursorX}px`,
     "--cursor-y": `${cursorY}px`,
     "--cursor-height": `${cursorHeight}px`,
-    "--score-window-height": `${visibleSheetHeight}px`,
+    "--score-window-height": `${height * 0.97}px`,
   };
   return (
     <div className="music-sheet-stage">
       <div className="music-sheet-card" style={cssVariables}>
+        <div className="music-score-title">
+          {score.title || score.fileName}
+        </div>
         <div className="score-viewport">
           <div
             className="score-page"
             dangerouslySetInnerHTML={{ __html: svg }}
           />
+          {cursorIsVisible && <PlaybackCursor />}
         </div>
-        {cursorIsVisible && <PlaybackCursor />}
         <div className="measure-counter">{`Measure ${measure.number} / ${score.timeline.length} · ${score.fileName}`}</div>
         {audioSource && <Audio src={audioSource} />}
       </div>

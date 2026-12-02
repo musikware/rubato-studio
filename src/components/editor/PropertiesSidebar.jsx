@@ -14,9 +14,24 @@ export const PropertiesSidebar = ({
   textLayers,
   setTextLayers,
   scoreTitle,
+  onToggleVisibility,
 }) => (
   <aside className="properties-sidebar">
-    <div className="sidebar-heading">Properties</div>
+    <div className="properties-sidebar-heading">
+      <div className="sidebar-heading">Properties</div>
+      <button
+        type="button"
+        className="properties-icon-button"
+        aria-label="Hide properties"
+        title="Hide properties"
+        onClick={onToggleVisibility}
+      >
+        <svg className="properties-icon" viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="2.5" y="3" width="15" height="14" rx="2" />
+          <path d="M12.5 3v14M8.5 8l-2 2 2 2" />
+        </svg>
+      </button>
+    </div>
     <section className="property-section">
       <h2>Canvas</h2>
       <div

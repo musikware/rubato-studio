@@ -395,6 +395,7 @@ body {
 }
 
 .preview-workspace {
+  position: relative;
   grid-column: 2;
   grid-row: 1;
   display: flex;
@@ -514,6 +515,58 @@ body {
   overflow-y: auto;
   border-left: 1px solid #d9dfe5;
   background: #f8fafb;
+}
+
+.properties-sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px 20px;
+}
+
+.properties-sidebar-heading .sidebar-heading {
+  margin: 0;
+}
+
+.properties-icon-button,
+.properties-reopen-button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #d4dce2;
+  border-radius: 6px;
+  background: #fff;
+  color: #627484;
+  cursor: pointer;
+}
+
+.properties-icon-button:hover,
+.properties-reopen-button:hover {
+  border-color: #aab9c5;
+  background: #f2f6f8;
+  color: #344f68;
+}
+
+.properties-icon {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.properties-reopen-button {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  right: 0;
+  border-radius: 6px 0 0 6px;
+  box-shadow: 0 2px 8px rgba(26, 38, 52, 0.12);
+  transform: translateY(-50%);
 }
 
 .property-section {

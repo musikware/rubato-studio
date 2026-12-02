@@ -4,8 +4,6 @@ export const EditorToolbar = ({
   isLoading,
   onPreview,
   onChoose,
-  showProperties,
-  onToggleProperties,
 }) => (
   <header className="preview-header">
     <div>
@@ -14,14 +12,6 @@ export const EditorToolbar = ({
     </div>
     <div className="workspace-toolbar-actions">
       {fileInput}
-      <button
-        type="button"
-        className="toolbar-secondary-button"
-        aria-pressed={showProperties}
-        onClick={onToggleProperties}
-      >
-        {showProperties ? "Hide properties" : "Show properties"}
-      </button>
       <button
         type="button"
         className="toolbar-secondary-button"

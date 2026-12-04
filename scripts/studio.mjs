@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { createReadStream } from "node:fs";
 import {
   mkdir,
   readFile,
@@ -10,6 +11,8 @@ import {
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { bundle } from "@remotion/bundler";
+import { renderMedia, selectComposition } from "@remotion/renderer";
 
 const projectRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -28,7 +31,44 @@ const currentScorePath = path.join(
   "current-score.json",
 );
 const temporaryScorePath = `${currentScorePath}.tmp`;
+const videoPath = path.join(projectRoot, "out", "rubato-studio.mp4");
+const entryPoint = path.join(projectRoot, "src", "index.jsx");
 const maxUploadBytes = 100 * 1024 * 1024;
+let renderJob = { status: "idle", progress: 0, error: null };
+let renderInProgress = false;
+let serveUrlPromise;
+
+const renderVideo = async (inputProps) => {
+  try {
+    serveUrlPromise ||= bundle({ entryPoint });
+    const serveUrl = await serveUrlPromise;
+    const composition = await selectComposition({
+      serveUrl,
+      id: "MusicSheetDemo",
+      inputProps,
+    });
+    await renderMedia({
+      composition,
+      serveUrl,
+      codec: "h264",
+      outputLocation: videoPath,
+      inputProps,
+      onProgress: ({ progress }) => {
+        renderJob = { ...renderJob, status: "rendering", progress };
+      },
+    });
+    renderJob = { status: "ready", progress: 1, error: null };
+  } catch (error) {
+    serveUrlPromise = undefined;
+    renderJob = {
+      status: "error",
+      progress: 0,
+      error: error instanceof Error ? error.message : "Video render failed.",
+    };
+  } finally {
+    renderInProgress = false;
+  }
+};
 
 const server = createServer(async (request, response) => {
   const origin = request.headers.origin || "";
@@ -57,6 +97,71 @@ const server = createServer(async (request, response) => {
         return;
       }
       response.writeHead(500).end("Could not read the saved score.");
+    }
+    return;
+  }
+  if (
+    request.method === "POST" &&
+    request.url === "/render" &&
+    /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)
+  ) {
+    if (renderInProgress) {
+      response.writeHead(409).end("A video render is already running.");
+      return;
+    }
+    try {
+      const chunks = [];
+      let byteLength = 0;
+      for await (const chunk of request) {
+        byteLength += chunk.length;
+        if (byteLength > maxUploadBytes)
+          throw new Error("Render settings are larger than 100 MB.");
+        chunks.push(chunk);
+      }
+      const { inputProps } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (
+        !inputProps?.scoreData ||
+        !Array.isArray(inputProps.scoreData.timeline) ||
+        !inputProps.canvas?.width ||
+        !inputProps.canvas?.height
+      ) {
+        response.writeHead(400).end("Invalid render settings.");
+        return;
+      }
+      renderInProgress = true;
+      await mkdir(path.dirname(videoPath), { recursive: true });
+      await unlink(videoPath).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      renderJob = { status: "rendering", progress: 0, error: null };
+      void renderVideo(inputProps);
+    } catch (error) {
+      renderInProgress = false;
+      response
+        .writeHead(400)
+        .end(error instanceof Error ? error.message : "Could not start render.");
+      return;
+    }
+    response.writeHead(202, { "Content-Type": "application/json" })
+      .end(JSON.stringify(renderJob));
+    return;
+  }
+  if (request.method === "GET" && request.url === "/render/status") {
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+      .end(JSON.stringify(renderJob));
+    return;
+  }
+  if (request.method === "GET" && request.url === "/render/video") {
+    try {
+      const videoStats = await stat(videoPath);
+      response.writeHead(200, {
+        "Content-Type": "video/mp4",
+        "Content-Length": videoStats.size,
+        "Cache-Control": "no-store",
+      });
+      createReadStream(videoPath).pipe(response);
+    } catch {
+      response.writeHead(404).end("No rendered video is available.");
     }
     return;
   }

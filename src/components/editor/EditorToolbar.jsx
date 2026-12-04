@@ -2,6 +2,9 @@ export const EditorToolbar = ({
   title,
   fileInput,
   isLoading,
+  renderStatus,
+  renderProgress,
+  onRender,
   onPreview,
   onChoose,
 }) => (
@@ -18,6 +21,22 @@ export const EditorToolbar = ({
         onClick={onPreview}
       >
         Preview Score
+      </button>
+      <button
+        type="button"
+        className="toolbar-secondary-button"
+        onClick={onRender}
+        disabled={
+          isLoading || ["rendering", "saving"].includes(renderStatus)
+        }
+      >
+        {renderStatus === "rendering"
+          ? `Rendering ${Math.round(renderProgress * 100)}%…`
+          : renderStatus === "saving"
+            ? "Saving MP4…"
+            : renderStatus === "ready"
+              ? "MP4 saved · Render again"
+              : "Render & Save MP4"}
       </button>
       <button
         type="button"

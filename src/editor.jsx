@@ -25,6 +25,7 @@ const FPS = FRAMES_PER_SECOND;
 const ACCEPTED_FILES = ".musicxml,.xml,.mxl";
 const SCORE_HANDOFF_ENDPOINT = "http://127.0.0.1:4312/current-score";
 const AUDIO_SAVE_ENDPOINT = "http://127.0.0.1:4312/generated-audio";
+const RENDER_ENDPOINT = "http://127.0.0.1:4312/render";
 const formatDuration = (seconds) => {
   const minutes = Math.floor(seconds / 60);
   const remainder = Math.floor(seconds % 60);
@@ -54,6 +55,9 @@ const Editor = () => {
   const [textLayers, setTextLayers] = useState([]);
   const [currentFrame, setCurrentFrame] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [renderStatus, setRenderStatus] = useState("idle");
+  const [renderProgress, setRenderProgress] = useState(0);
+  const [renderError, setRenderError] = useState("");
   viewRef.current = view;
 
   useEffect(() => {
@@ -99,9 +103,99 @@ const Editor = () => {
     }
   }, [scoreData, audioTools?.status]);
 
+  const renderVideo = useCallback(async () => {
+    if (!scoreData || ["rendering", "saving"].includes(renderStatus)) return;
+    if (!window.showSaveFilePicker) {
+      setRenderStatus("error");
+      setRenderError(
+        "Choose an MP4 destination in a browser that supports the save-file picker.",
+      );
+      return;
+    }
+    let fileHandle;
+    try {
+      fileHandle = await window.showSaveFilePicker({
+        suggestedName: `${(scoreInfo?.title || "rubato-studio").replace(/[\\/:*?\"<>|]/g, "-")}.mp4`,
+        types: [
+          {
+            description: "MP4 video",
+            accept: { "video/mp4": [".mp4"] },
+          },
+        ],
+      });
+    } catch (pickerError) {
+      if (pickerError instanceof DOMException && pickerError.name === "AbortError")
+        return;
+      setRenderStatus("error");
+      setRenderError(
+        pickerError instanceof Error
+          ? pickerError.message
+          : "Could not choose an MP4 destination.",
+      );
+      return;
+    }
+    setRenderError("");
+    setRenderStatus("rendering");
+    setRenderProgress(0);
+    try {
+      const audioStatusResponse = await fetch(
+        "http://127.0.0.1:4312/generated-audio/status",
+        { cache: "no-store" },
+      );
+      const audioStatus = audioStatusResponse.ok
+        ? await audioStatusResponse.json()
+        : { available: false };
+      const inputProps = {
+        scoreData,
+        canvas,
+        scoreScale,
+        backgroundColor,
+        textLayers,
+        exportAudioSource: audioStatus.available
+          ? "http://127.0.0.1:4312/generated-audio"
+          : null,
+      };
+      const startResponse = await fetch(RENDER_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inputProps }),
+      });
+      if (!startResponse.ok) throw new Error(await startResponse.text());
+      while (true) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1500));
+        const statusResponse = await fetch(`${RENDER_ENDPOINT}/status`, {
+          cache: "no-store",
+        });
+        if (!statusResponse.ok) throw new Error("Could not check render status.");
+        const result = await statusResponse.json();
+        setRenderProgress(result.progress || 0);
+        if (result.status === "ready") break;
+        if (result.status === "error")
+          throw new Error(result.error || "Video render failed.");
+      }
+      setRenderStatus("saving");
+      const videoResponse = await fetch(`${RENDER_ENDPOINT}/video`);
+      if (!videoResponse.ok || !videoResponse.body)
+        throw new Error("Could not retrieve the rendered MP4.");
+      const writable = await fileHandle.createWritable();
+      await videoResponse.body.pipeTo(writable);
+      setRenderStatus("ready");
+    } catch (renderFailure) {
+      setRenderStatus("error");
+      setRenderError(
+        renderFailure instanceof Error
+          ? renderFailure.message
+          : "Could not render the video.",
+      );
+    }
+  }, [scoreData, scoreInfo?.title, renderStatus, canvas, scoreScale, backgroundColor, textLayers]);
+
   useEffect(() => {
     setAudioTools(null);
     setLiveAudioError(null);
+    setRenderStatus("idle");
+    setRenderProgress(0);
+    setRenderError("");
     return () => {
       if (exportAudioUrlRef.current) {
         URL.revokeObjectURL(exportAudioUrlRef.current);
@@ -343,6 +437,8 @@ const Editor = () => {
   }
 
   const durationInFrames = scoreInfo?.durationInFrames || FPS * 60;
+  const workspaceBusy =
+    isLoading || ["rendering", "saving"].includes(renderStatus);
 
   return (
     <div
@@ -351,7 +447,7 @@ const Editor = () => {
       <ScoreSidebar
         scoreInfo={scoreInfo}
         fileName={scoreInfo?.fileName}
-        isLoading={isLoading}
+        isLoading={workspaceBusy}
         onChoose={chooseFile}
         audioTools={
           scoreInfo
@@ -368,13 +464,16 @@ const Editor = () => {
         <EditorToolbar
           title={scoreInfo?.title}
           fileInput={fileInput}
-          isLoading={isLoading}
+          isLoading={workspaceBusy}
+          renderStatus={renderStatus}
+          renderProgress={renderProgress}
+          onRender={renderVideo}
           onPreview={() => navigateTo("preview")}
           onChoose={chooseFile}
         />
-        {error && (
+        {(error || renderError) && (
           <div className="workspace-error" role="alert">
-            {error}
+            {renderError || error}
           </div>
         )}
         <div className="player-container">

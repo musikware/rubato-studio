@@ -5,11 +5,11 @@ Rubato Studio turns MusicXML scores into animated videos. Upload a score, review
 ## Tech stack
 
 - **React 19** for the upload, score preview, and editing workspace.
-- **Remotion 4** and **@remotion/player** for the animated score composition, browser preview, and video rendering.
+- **Remotion 4**, **@remotion/player**, and **@remotion/renderer** for the animated score, browser preview, and Node.js MP4 export.
 - **Vite 8** for the workspace development server.
 - **Verovio 6** for MusicXML engraving, measure layout, and note timing.
 - **smplr 1** and the Web Audio API for live, multitimbral score playback and export WAV generation.
-- **Node.js HTTP service** for handing the current score and export WAV to Remotion.
+- **Node.js HTTP service** for score and audio handoff, render progress, and MP4 delivery to the chosen save location.
 - **pnpm** for package management and project commands.
 
 ## Features
@@ -48,13 +48,7 @@ Upload a MusicXML score, continue through the score preview, then choose **Open 
 
 ### Render a video
 
-With `pnpm dev` running and a score uploaded, render the `MusicSheetDemo` composition:
-
-```sh
-pnpm exec remotion render src/index.jsx MusicSheetDemo out/rubato-studio.mp4
-```
-
-To include score audio in the render, choose **Generate WAV for export** in the workspace before rendering.
+With `pnpm dev` running, open a score in the Player workspace and choose **Render & Save MP4**. The Node.js service renders the current score, canvas, background, overlays, and generated WAV (when available) with Remotion; the save dialog lets you choose the output folder and filename.
 
 ### Other commands
 
